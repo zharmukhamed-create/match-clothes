@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match the Clothes!</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#eaf6ff;font-family:"Comic Sans MS","Trebuchet MS",Arial,sans-serif;color:#17325c}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:0 0;touch-action:none}
+h1{position:absolute;left:30px;top:14px;font-size:68px;line-height:76px}
+#sub{position:absolute;left:34px;top:92px;font-size:30px}
+#score{position:absolute;left:870px;top:36px;width:220px;font-size:46px;font-weight:bold;text-align:center;background:#fff;border-radius:24px;padding:6px}
+.btn{font:bold 34px "Comic Sans MS","Trebuchet MS",Arial,sans-serif;border:0;border-radius:24px;background:#1f6fe5;color:#fff;cursor:pointer;touch-action:manipulation}
+#full{position:absolute;left:1130px;top:30px;width:440px;height:84px}
+.card{position:absolute;background:#fff;border:6px solid #bcd9f5;border-radius:30px;box-shadow:0 8px 0 #c5dcf0;cursor:grab;touch-action:none;font-family:inherit;color:inherit}
+.pic{width:336px;height:360px}
+.pic svg{position:absolute;left:18px;top:8px;width:288px;height:288px;pointer-events:none}
+.label{position:absolute;left:0;right:0;bottom:12px;font-size:44px;font-weight:bold;text-align:center;pointer-events:none}
+.word{left:1130px;width:440px;height:132px;font-size:60px;font-weight:bold}
+.card.sel{border-color:#ff9f1c;background:#fff4df}
+.card.over{border-color:#8b5cf6;background:#f2ecff}
+.card.drag{z-index:20;cursor:grabbing;box-shadow:0 20px 30px #17325c40;opacity:.93}
+.card.done{border-color:#22a55a;background:#e5f9ec;cursor:default;box-shadow:none;animation:pop .6s}
+.card.done::after{content:"✓";position:absolute;right:-6px;top:-10px;width:62px;height:62px;border-radius:50%;background:#22a55a;color:#fff;font:bold 44px/62px Arial;text-align:center}
+.card.bad{border-color:#e5484d;animation:shake .45s}
+@keyframes pop{40%{scale:1.07}}
+@keyframes shake{25%{translate:-14px}75%{translate:14px}}
+#msg{position:absolute;left:300px;top:420px;width:520px;padding:26px;border-radius:34px;background:#e5484d;color:#fff;font-size:66px;font-weight:bold;text-align:center;z-index:30;display:none;pointer-events:none}
+#win{position:absolute;inset:0;background:#eaf6fff2;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:30px;overflow:hidden}
+#win h2{font-size:170px;color:#1f6fe5;animation:pop 1s 3;z-index:1}
+#win p{font-size:90px;font-weight:bold;z-index:1}
+#again{padding:26px 80px;font-size:54px;z-index:1}
+.conf{position:absolute;top:-40px;width:18px;height:30px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(980px) rotate(900deg)}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <h1>Match the Clothes!</h1>
+  <div id="sub">Drag a picture to a word, or tap a picture and then a word.</div>
+  <div id="score" aria-live="polite"></div>
+  <button class="btn" id="full">⛶ Full screen</button>
+  <div id="cards"></div>
+  <div id="msg" role="status"></div>
+  <div id="win"><h2>Excellent!</h2><p>5 out of 5!</p><button class="btn" id="again">Play Again</button></div>
+</main>
+<script>
+const S='stroke="#17325c" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"';
+const ART={
+COAT:`<path d="M72 28L100 18L128 28L166 50L186 160L156 166L140 90L156 232H44L60 90L44 166L14 160L34 50Z" fill="#e5484d" ${S}/>
+<path d="M72 28L100 84L128 28L100 18Z" fill="#ffd9cf" ${S}/><path d="M100 84V232M54 135H146" fill="none" ${S}/>
+<g fill="#ffd43b" ${S}><circle cx="84" cy="108" r="7"/><circle cx="84" cy="160" r="7"/><circle cx="84" cy="190" r="7"/></g>`,
+JACKET:`<path d="M66 54L100 66L134 54L172 74L192 178L162 184L146 112V168H54V112L38 184L8 178L28 74Z" fill="#2f9e44" ${S}/>
+<path d="M54 168H146V192H54Z" fill="#1d6b2f" ${S}/><path d="M66 54L72 34L100 66L128 34L134 54L116 82L100 66L84 82Z" fill="#8ce99a" ${S}/>
+<path d="M100 66V192M66 132L80 150M134 132L120 150" fill="none" ${S}/><circle cx="100" cy="94" r="7" fill="#ffd43b" ${S}/>`,
+JUMPER:`<path d="M72 38Q100 62 128 38L164 52L192 172L162 182L146 108V196H54V108L38 182L8 172L36 52Z" fill="#8b5cf6" ${S}/>
+<path d="M54 118H146M54 144H146" stroke="#ffd43b" stroke-width="14"/><path d="M54 178H146V202H54Z" fill="#6236c9" ${S}/>
+<path d="M72 38Q100 62 128 38Q124 84 100 84Q76 84 72 38Z" fill="#6236c9" ${S}/>`,
+SANDALS:[10,108].map(x=>`<g transform="translate(${x} 0)"><rect x="2" y="26" width="78" height="188" rx="39" fill="#c68642" ${S}/>
+<rect x="13" y="38" width="56" height="164" rx="28" fill="#ffe0b2"/>
+<g fill="#ff6b9d" ${S}><path d="M3 76Q41 48 79 76V102Q41 76 3 102Z"/><path d="M3 138Q41 112 79 138V162Q41 138 3 162Z"/><path d="M33 68H49V130H33Z"/></g></g>`).join(''),
+BOOTS:[8,102].map(x=>`<g transform="translate(${x} 0)"><path d="M12 34H62V142Q94 150 90 190V202H12Z" fill="#9c5a2d" ${S}/>
+<path d="M8 22H66V52H8Z" fill="#ffd8a8" ${S}/><path d="M8 196H94V218H8Z" fill="#4a2c17" ${S}/>
+<path d="M30 76L50 94M50 76L30 94M30 108L50 126M50 108L30 126" fill="none" stroke="#ffd43b" stroke-width="5"/></g>`).join('')
+};
+const WORDS=Object.keys(ART);
+const $=id=>document.getElementById(id);
+const stage=$('stage'),box=$('cards');
+let scale=1,sel=null,drag=null,score=0,msgT,winT;
+
+function fit(){
+  scale=Math.min(innerWidth/1600,innerHeight/900)||1;
+  stage.style.transform=`scale(${scale}) translate(-50%,-50%)`;
+}
+addEventListener('resize',fit);fit();
+
+function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+function start(){
+  clearTimeout(msgT);clearTimeout(winT);
+  sel=drag=null;score=0;box.innerHTML='';
+  $('msg').style.display=$('win').style.display='none';
+  $('win').querySelectorAll('.conf').forEach(c=>c.remove());
+  const pos=[[30,140],[386,140],[742,140],[208,520],[564,520]];
+  shuffle(WORDS).forEach((w,i)=>add('pic',w,pos[i],`<svg viewBox="0 0 200 240" aria-hidden="true">${ART[w]}</svg><span class="label"></span>`,'Picture '+(i+1)));
+  shuffle(WORDS).forEach((w,i)=>add('word',w,[1130,140+i*152],w,w));
+  $('score').textContent='0 / 5';
+}
+function add(type,key,[x,y],html,name){
+  const b=document.createElement('button');
+  b.className='card '+type;b.dataset.type=type;b.dataset.key=key;
+  b.style.left=x+'px';b.style.top=y+'px';b.innerHTML=html;b.setAttribute('aria-label',name);
+  b.addEventListener('pointerdown',down);
+  b.addEventListener('click',e=>{if(e.detail===0)tap(b)});  // клавиатура
+  box.appendChild(b);
+}
+const isDone=c=>c.classList.contains('done');
+function select(c){sel&&sel.classList.remove('sel');sel=c;c&&c.classList.add('sel')}
+function tap(c){
+  if(isDone(c))return;
+  if(!sel||sel.dataset.type===c.dataset.type)select(sel===c?null:c);
+  else check(sel,c);
+}
+function check(a,b){
+  select(null);
+  $('msg').style.display='none';
+  if(a.dataset.key===b.dataset.key){
+    [a,b].forEach(c=>{c.classList.add('done');c.setAttribute('aria-disabled','true')});
+    (a.dataset.type==='pic'?a:b).querySelector('.label').textContent=a.dataset.key;
+    $('score').textContent=++score+' / 5';
+    if(score===5)winT=setTimeout(win,900);
+  }else{
+    [a,b].forEach(c=>{c.classList.remove('bad');void c.offsetWidth;c.classList.add('bad');setTimeout(()=>c.classList.remove('bad'),600)});
+    $('msg').textContent='Try again!';$('msg').style.display='block';
+    clearTimeout(msgT);msgT=setTimeout(()=>$('msg').style.display='none',1200);
+  }
+}
+function target(x,y,from){
+  return document.elementsFromPoint(x,y).map(e=>e.closest('.card'))
+    .find(c=>c&&c!==from&&c.dataset.type!==from.dataset.type&&!isDone(c))||null;
+}
+function down(e){
+  const c=e.currentTarget;
+  if(drag||isDone(c)||e.button>0)return;
+  e.preventDefault();
+  drag={c,id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,over:null};
+  try{c.setPointerCapture(e.pointerId)}catch(_){}
+}
+addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.moved&&Math.hypot(dx,dy)<14)return;
+  if(!drag.moved){drag.moved=true;select(null);drag.c.classList.add('drag')}
+  drag.c.style.transform=`translate(${dx/scale}px,${dy/scale}px)`;
+  drag.over&&drag.over.classList.remove('over');
+  drag.over=target(e.clientX,e.clientY,drag.c);
+  drag.over&&drag.over.classList.add('over');
+});
+function end(e){
+  if(!drag||e.pointerId!==drag.id)return;
+  const {c,moved,over}=drag;drag=null;
+  c.classList.remove('drag');c.style.transform='';
+  over&&over.classList.remove('over');
+  if(e.type==='pointercancel')return;
+  if(!moved)tap(c);
+  else{const t=target(e.clientX,e.clientY,c);if(t)check(c,t)}
+}
+addEventListener('pointerup',end);
+addEventListener('pointercancel',end);
+
+function win(){
+  const w=$('win');w.style.display='flex';
+  const col=['#e5484d','#2f9e44','#1f6fe5','#ffd43b','#8b5cf6','#ff6b9d'];
+  for(let i=0;i<140;i++){
+    const p=document.createElement('i');p.className='conf';
+    p.style.cssText=`left:${Math.random()*1580}px;background:${col[i%6]};animation-duration:${2+Math.random()*3}s;animation-delay:${Math.random()*1.5}s`;
+    p.addEventListener('animationend',()=>p.remove());
+    w.appendChild(p);
+  }
+}
+$('again').addEventListener('click',start);
+
+function fsFail(){
+  clearTimeout(msgT);$('msg').textContent='Full screen is blocked here';$('msg').style.display='block';
+  msgT=setTimeout(()=>$('msg').style.display='none',2000);
+}
+$('full').addEventListener('click',()=>{
+  const d=document,el=d.documentElement;
+  if(d.fullscreenElement)return d.exitFullscreen();
+  if(!d.fullscreenEnabled||!el.requestFullscreen)return fsFail();
+  el.requestFullscreen().catch(fsFail);
+});
+document.addEventListener('fullscreenchange',()=>{$('full').textContent=document.fullscreenElement?'✕ Exit full screen':'⛶ Full screen';fit()});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+start();
+</script>
+</body>
+</html>
